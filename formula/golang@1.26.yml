@@ -1,5 +1,5 @@
 summary: Open source programming language to build simple/reliable/efficient software
 webpage: https://go.dev/
-bin-url: https://go.dev/dl/go1.26.9.linux-amd64.tar.gz
-bin-sha: 42d158b4d8f7b61ac0a830567c940a86098fb7aac52e467a5ebec03ef5cc2f8d
-version: 1.26.9
+bin-url: https://go.dev/dl/go1.26.11.linux-amd64.tar.gz
+bin-sha: 9849f4e04ee35303714e34fbc3ac8ab44ea3e448a95aa182f91e3b9b79c710ec
+version: 1.26.11
