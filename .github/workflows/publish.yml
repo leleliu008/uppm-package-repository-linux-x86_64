@@ -1,58 +1,77 @@
-name: publish
+name: publish a new release
+
+permissions:
+  contents: write
 
 on:
-  workflow_dispatch
+  workflow_dispatch:
+
+  schedule:
+    - cron: '0 0 5 * *'
 
 jobs:
+
   build:
     strategy:
       fail-fast: false
       matrix:
-        pkg: [aria2, appstream, squashfs, axel, b3sum, base16, base64, bash, bat, bc, bison, bmake, bsdtar, bzip2, cargo-c, cbindgen, cmake, coreutils, cppcheck, ctop, curl, curlie, d2, darkhttpd, desktop-file-utils, difftastic, diffutils, dog, dolt, dos2unix, dot_static, doxygen, dua, duf, dufs, dust, ed, exa, fd, figlet, file, findutils, flex, flock, fzf, gawk, getopt, gettext-tools, gh, gindent, git, git-cliff, git-lfs, gitui, gitwatch, glib-tools, glow, gm4, gmake, gn, gnupg, go-md2man, gogs, gotop, gotty, gperf, grep, gron, grpc-plugins, gsed, gtar, gzip, helm, hugo, incus, invoice, jj, jq, ko, lazygit, lolcat, lsd, lua, lz4, lzip, mediainfo, mosh, mpg123, nap, nasm, ninja, nushell, openssl, orcc, p7zip, patch, patchelf, pigz, pkg-config, pkgconf, pngquant, pop, potrace, proot, putty, qpdf, qrencode, quickjs, ragel, re2c, ripgrep, rsync, rtmpdump, sassc, scdoc, silicon, sqlite3, starship, strace, svn-lite, swig, sysinfo, t1utils, tcpdump, tealdeer, tic, tig, tmux, tree, trietool, uctags, unrar, unzip, update-mime-database, uppm, util-linux, uutils-coreutils, volta, wabt, wget, xmake, xmlutils, xsltproc, xxd, xz, yasm, youtubedr, yq, zip, zopfli, zoxide, zstd, zsync, pngutils, tiffutils, webputils]
+        pkg: [aria2, appstream, squashfs, axel, b3sum, base16, base64, bash, bat, bc, bison, bmake, bsdtar, bzip2, cargo-c, cbindgen, cmake, coreutils, cppcheck, ctop, curl, curlie, d2, darkhttpd, desktop-file-utils, difftastic, diffutils, dog, dolt, dos2unix, dot_static, doxygen, dua, duf, dufs, dust, ed, elftool, exa, fd, figlet, file, findutils, flex, flock, fzf, gawk, getopt, gettext-tools, gh, gindent, git, git-cliff, git-lfs, gitui, gitwatch, glib-tools, glow, gm4, gmake, gn, gnupg, go-md2man, gogs, gotop, gotty, gperf, grep, gron, grpc-plugins, gsed, gtar, gzip, helm, hugo, incus, invoice, jj, jq, ko, lazygit, lolcat, lsd, lua, lz4, lzip, mediainfo, mosh, mpg123, nap, nasm, ninja, nushell, openssl, orcc, p7zip, patch, patchelf, pigz, pkg-config, pkgconf, pngquant, pop, potrace, proot, putty, qpdf, qrencode, ragel, re2c, ripgrep, rsync, rtmpdump, sassc, scdoc, silicon, sqlite3, starship, strace, svn-lite, swig, sysinfo, t1utils, tcpdump, tealdeer, tic, tig, tmux, tree, trietool, uctags, unrar, unzip, uppm, util-linux, volta, wabt, wget, xmake, xmlutils, xsltproc, xxd, xz, yasm, youtubedr, yq, zip, zopfli, zoxide, zstd, zsync]
 
     runs-on: ubuntu-latest
 
-    container: alpine
-
     steps:
-      - run: apk update
-      - run: apk add curl g++ libc-dev linux-headers
-
       - run: curl -LO https://raw.githubusercontent.com/leleliu008/ppkg/master/ppkg
       - run: chmod a+x ppkg
 
-      - run: ./ppkg setup
-      - run: ./ppkg update
-      - run: ./ppkg install ${{ matrix.pkg }} --static
-      - run: ./ppkg bundle  ${{ matrix.pkg }} .tar.xz --exclude include/ --exclude lib/
+      - run: |
+          cat > run.sh << 'EOF'
+          run() {
+            printf '%b\n' "\033[0;35m==>\033[0m \033[0;32m$*\033[0m" >&2
+            "$@"
+          }
 
-      - name: create ${{ matrix.pkg }}.yml
-        run: |
+          set -e
+
+          export GITHUB_ACTIONS=true
+
+          run ./ppkg about
+          run ./ppkg setup
+          run ./ppkg update
+          run ./ppkg install ${{ matrix.pkg }} --static
+          run ./ppkg bundle  ${{ matrix.pkg }} .tar.xz --exclude include/ --exclude lib/
+
           PACKAGE_SUMMARY="$(./ppkg show ${{ matrix.pkg }} summary)"
           PACKAGE_WEB_URL="$(./ppkg show ${{ matrix.pkg }} web-url)"
           PACKAGE_VERSION="$(./ppkg show ${{ matrix.pkg }} version)"
 
+          PACKAGE_FILENAME="$(ls *.tar.xz)"
+
           PACKAGE_BIN_SHA="$(sha256sum *.tar.xz | cut -d ' ' -f1)"
 
-          PACKAGE_BIN_URL="https://github.com/leleliu008/uppm-package-repository-linux-x86_64/releases/download/@TAGNAME@/$(ls *.tar.xz)"
-
-          cat > ${{ matrix.pkg }}.yml <<EOF
+          printf '%s\n' "\
           summary: $PACKAGE_SUMMARY
           webpage: $PACKAGE_WEB_URL
           version: $PACKAGE_VERSION
-          bin-url: $PACKAGE_BIN_URL
-          bin-sha: $PACKAGE_BIN_SHA
+          bin-url: $PACKAGE_FILENAME
+          bin-sha: $PACKAGE_BIN_SHA" > ${{ matrix.pkg }}.yml
           EOF
+
+      - run: sudo apt-get -y update
+      - run: sudo apt-get -y install qemu-user-binfmt
+
+      - run: docker run -v $PWD:/root -w /root --name alpine --platform linux/x86_64 alpine /bin/sh run.sh
 
       - uses: actions/upload-artifact@v6
         with:
           name: ${{ matrix.pkg }}
           path: |
-            ${{ matrix.pkg }}-*.tar.xz
-            ${{ matrix.pkg }}.yml
+            ./*.tar.xz
+            ./*.yml
+
 
   publish:
     needs: build
+
     runs-on: ubuntu-latest
 
     env:
@@ -69,38 +88,48 @@ jobs:
 
       - run: ls
 
+      - id: ts
+        run: |
+          TS="$(date +%Y.%m.%d)"
+          printf 'TS=%s\n' "$TS" >> "$GITHUB_OUTPUT"
+
       - run: |
-          set -ex
-
-          TAGNAME="$(date +%Y.%m.%d)"
-
-          sed -i "s|@TAGNAME@|$TAGNAME|" *.yml
-
-          mv *.yml formula/
-
-          DIRNAME="uppm-formula-repository-linux-x86_64-$TAGNAME"
-
-          install -d "$DIRNAME"
-
-          cp -r formula "$DIRNAME/"
-
-          tar cvJf "$DIRNAME.tar.xz" "$DIRNAME"
-
           cat > notes.md <<EOF
-          These packages are created by [ppkg](https://github.com/leleliu008/ppkg).
+          These packages are created using [ppkg](https://github.com/leleliu008/ppkg).
 
           These packages are statically linked against [musl-libc](https://musl.libc.org/).
 
           These packages are relocatable which means that you can install them to anywhere.
           EOF
 
-          gh release create "$TAGNAME" *.tar.xz --title "$TAGNAME" --notes-file notes.md
+      - run: gh release create ${{ steps.ts.outputs.TS }} *.tar.xz --title ${{ steps.ts.outputs.TS }} --notes-file notes.md
 
-          git config --global user.name  leleliu008
-          git config --global user.email leleliu008@gmail.com
+      - run: |
+          set -ex
 
-          git pull
+          for f in *.yml
+          do
+            TARBALL_FILENAME="$(sed -n '/bin-url: /p' "$f" | cut -c10-)"
 
-          git add formula
-          git commit -m "release new version $TAGNAME"
-          git push origin master
+            TARBALL_SHA_EXPECTED="$(sed -n '/bin-sha: /p' "$f" | cut -c10-)"
+            TARBALL_SHA_ACTUALLY="$(sha256sum "$TARBALL_FILENAME" | cut -d ' ' -f1)"
+
+            if [ "\TARBALL_SHA_EXPECTED" != "$TARBALL_SHA_ACTUALLY" ] ; then
+                printf 'sha256sum mismatch.\n    expect : %s\n    actual : %s\n' "$TARBALL_SHA_EXPECTED" "$TARBALL_SHA_ACTUALLY"
+                exit 1
+            fi
+
+            TARBALL_URL="https://github.com/${{ github.repository }}/releases/download/{{ steps.ts.outputs.TS }}/$TARBALL_FILENAME"
+
+            sed -i "/bin-url: /c bin-url: $TARBALL_URL" "$f"
+          done
+
+      - run: mv *.yml formula/
+
+      - run: git config --global user.name  leleliu008
+      - run: git config --global user.email leleliu008@gmail.com
+
+      - run: git pull
+      - run: git add formula
+      - run: git commit -m 'release version ${{ steps.ts.outputs.TS }}'
+      - run: git push origin master
