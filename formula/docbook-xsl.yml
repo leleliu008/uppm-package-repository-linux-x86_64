@@ -2,8 +2,10 @@ summary: Standard SGML representation system for technical documents
 webpage: https://docbook.org/
 bin-url: https://github.com/docbook/docbook/releases/download/5.2/docbook-5.2.zip
 bin-sha: 11992554a884786f1b78c6b478d6cec90352caf00bef54731c8d54f26751f2c5
-dep-pkg: curl xmlutils
+dep-pkg: curl bsdtar xmlutils
 install: |
+    set -e
+
     DOCBOOK_XML_VERSION_LIST='
     30f0644064e0ea71751438251940b1431f46acada814a062870f486c772e7772=4.1=https://archive.docbook.org/xml/4.1.2/docbkx412.zip
     acc4601e4f97a196076b7e64b368d9248b07c7abf26b34a02cca40eeebe60fa2=4.2=https://archive.docbook.org/xml/4.2/docbook-xml-4.2.zip
@@ -23,13 +25,13 @@ install: |
 
         FILEPATH="$UPPM_HOME/downloads/$SHA.zip"
 
-        curl -L -o "$FILEPATH" "$URL"
+        curl --fail -L -o "$FILEPATH" "$URL"
 
         DEST="$PKG_INSTALL_DIR/xml/$VER"
 
         install -v -d "$DEST"
 
-        unzip "$FILEPATH" -d "$DEST"
+        bsdtar xvf "$FILEPATH" -C "$DEST"
     done
 
     cp "$PKG_INSTALL_DIR/xml/4.2/catalog.xml"   "$PKG_INSTALL_DIR/xml/4.1/catalog.xml"
@@ -49,13 +51,13 @@ install: |
 
     FILEPATH="$UPPM_HOME/downloads/$SHA.tbz2"
 
-    curl -L -o "$FILEPATH" "$URL"
+    curl --fail -L -o "$FILEPATH" "$URL"
 
     DEST="$PKG_INSTALL_DIR/xslt/1.0/nons"
 
     install -d "$DEST"
 
-    tar vxf "$FILEPATH" -C "$DEST" --strip-components 1 --no-same-owner
+    bsdtar vxf "$FILEPATH" -C "$DEST" --strip-components 1 --no-same-owner
 
     xmlcatalog --noout --add nextCatalog '' "file://$DEST/catalog.xml" "$XML_CATALOG_FILES"
 
@@ -75,13 +77,13 @@ install: |
 
     FILEPATH="$UPPM_HOME/downloads/$SHA.tbz2"
 
-    curl -L -o "$FILEPATH" "$URL"
+    curl --fail -L -o "$FILEPATH" "$URL"
 
     DEST="$PKG_INSTALL_DIR/xslt/1.0/ns"
 
     install -d "$DEST"
 
-    tar vxf "$FILEPATH" -C "$DEST" --strip-components 1 --no-same-owner
+    bsdtar vxf "$FILEPATH" -C "$DEST" --strip-components 1 --no-same-owner
 
     xmlcatalog --noout --add nextCatalog '' "file://$DEST/catalog.xml" "$XML_CATALOG_FILES"
 
